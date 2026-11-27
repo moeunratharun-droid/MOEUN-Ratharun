@@ -87,6 +87,7 @@ class SolveResponse(BaseModel):
     ]
     opening_km: str = "ដោះស្រាយសមីការ៖"
     opening_segments: list[RichSegment] = Field(default_factory=list)
+    understood_latex: str | None = None
     normalized_latex: str
     steps: list[SolutionStep]
     conclusion_km: str
@@ -104,6 +105,9 @@ class ScanResponse(BaseModel):
 
 
 class ErrorResponse(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
     error_code: ErrorCode
+    status: str | None = None
     message_km: str
     message_segments: list[RichSegment] = Field(default_factory=list)

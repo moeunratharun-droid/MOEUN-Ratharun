@@ -2,6 +2,7 @@ from fastapi import FastAPI, File, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app.core.parse_verifier import ParseVerificationError
 from app.models.schemas import (
     ErrorCode,
     ErrorResponse,
@@ -23,9 +24,21 @@ app = FastAPI(title="Khmer Math Solver API", version="0.1.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_methods=["POST", "GET", "OPTIONS"],
+    allow_credentials=False,
+    allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.exception_handler(ParseVerificationError)
+async def parse_verification_exception_handler(
+    _: Request, exc: ParseVerificationError
+) -> JSONResponse:
+    content = {
+        "error_code": ErrorCode.INVALID_LATEX.value,
+        **exc.to_payload(),
+    }
+    return JSONResponse(status_code=422, content=content)
 
 
 @app.exception_handler(ParseError)
@@ -54,6 +67,8 @@ async def solve_endpoint(req: SolveRequest) -> SolveResponse | dict | JSONRespon
         if wave3_result is not None:
             return wave3_result
         wave2_result = try_solve_wave2(req.latex)
+    except ParseVerificationError:
+        raise
     except ValueError:
         payload = ErrorResponse(
             error_code=ErrorCode.INVALID_LATEX,
@@ -84,11 +99,3 @@ async def scan_endpoint(file: UploadFile = File(...)) -> ScanResponse:
     mime_type = file.content_type or "image/jpeg"
     result = scan_math_image(image_bytes=image_bytes, mime_type=mime_type)
     return ScanResponse(**result)
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=False,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)

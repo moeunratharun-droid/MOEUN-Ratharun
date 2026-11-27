@@ -95,9 +95,26 @@ def _adapt_wave3_for_exam_paper(result: dict[str, Any]) -> dict[str, Any]:
 def _strip_outer_parens(expr_str: str) -> str:
     s = expr_str.strip()
     if s.startswith(r"\left(") and s.endswith(r"\right)"):
-        return s[6:-7].strip()
+        inner = s[6:-7]
+        depth = 0
+        for tok in re.findall(r"\\left\(|\\right\)|\(|\)", inner):
+            if tok in (r"\left(", "("):
+                depth += 1
+            else:
+                depth -= 1
+                if depth < 0:
+                    return s
+        return inner.strip() if depth == 0 else s
     if s.startswith("(") and s.endswith(")"):
-        return s[1:-1].strip()
+        depth = 0
+        for i, ch in enumerate(s):
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+                if depth == 0 and i < len(s) - 1:
+                    return s
+        return s[1:-1].strip() if depth == 0 else s
     return s
 
 
