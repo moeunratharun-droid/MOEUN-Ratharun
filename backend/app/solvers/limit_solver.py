@@ -4,8 +4,11 @@ import re
 from typing import Any
 
 import sympy as sp
-from sympy.parsing.latex import parse_latex
 
+from app.core.parse_verifier import (
+    parse_verified_limit,
+    verify_and_parse,
+)
 from app.solvers.rich_text import (
     enrich_solution_segments,
     math_seg,
@@ -243,20 +246,34 @@ def solve_limit(
     direction: str,
     raw_latex: str,
 ) -> dict[str, Any]:
-    var = sp.Symbol(var_name)
-    raw_expr = parse_latex(expr_latex).doit()
-    expr = _normalize_sympy_expr(raw_expr, var)
-
-    p_clean = point_str.strip()
-    if p_clean in (r"+\infty", r"\infty", "+oo", "oo"):
-        point: sp.Expr = sp.oo
-        sympy_dir = "-"
-    elif p_clean in (r"-\infty", "-oo"):
-        point = -sp.oo
-        sympy_dir = "+"
+    if raw_latex and re.search(r"\\lim\s*(?:\\limits\s*)?_", raw_latex):
+        var, point, parsed_dir, verified = parse_verified_limit(raw_latex)
+        var_name = var.name
+        expr = _normalize_sympy_expr(verified.expr.doit(), var)
+        direction = parsed_dir if parsed_dir in ("+", "-") else direction
+        if point is sp.oo:
+            sympy_dir = "-"
+        elif point is -sp.oo:
+            sympy_dir = "+"
+        else:
+            point = _normalize_sympy_expr(point.doit(), var)
+            sympy_dir = direction if direction in ("+", "-") else "+-"
     else:
-        point = _normalize_sympy_expr(parse_latex(p_clean).doit(), var)
-        sympy_dir = direction if direction in ("+", "-") else "+-"
+        var = sp.Symbol(var_name)
+        verified = verify_and_parse(expr_latex, is_limit_context=True)
+        expr = _normalize_sympy_expr(verified.expr.doit(), var)
+
+        p_clean = point_str.strip()
+        if p_clean in (r"+\infty", r"\infty", "+oo", "oo"):
+            point = sp.oo
+            sympy_dir = "-"
+        elif p_clean in (r"-\infty", "-oo"):
+            point = -sp.oo
+            sympy_dir = "+"
+        else:
+            point_verified = verify_and_parse(p_clean, is_limit_context=True)
+            point = _normalize_sympy_expr(point_verified.expr.doit(), var)
+            sympy_dir = direction if direction in ("+", "-") else "+-"
 
     point_latex = _format_point_latex(point, direction)
     lim_prefix = rf"\lim_{{{var_name} \to {point_latex}}}"
@@ -288,6 +305,7 @@ def solve_limit(
                     "problem_type": "limit",
                     "method": "limit_one_sided",
                     "input_latex": raw_latex,
+                    "understood_latex": verified.understood_latex,
                     "normalized_latex": norm_latex,
                     "opening_km": "គណនាលីមីតខាងក្រោម៖",
                     "opening_segments": seg_line("គណនាលីមីតខាងក្រោម៖"),
@@ -483,18 +501,22 @@ def solve_limit(
             r_num, r_den = sp.fraction(sp.together(rewritten))
             r_num_fac = sp.factor(r_num)
             transformed_line = rf"= {lim_prefix} \frac{{{_moeys_latex(r_num_fac)}}}{{{_moeys_latex(r_den)}}}"
-            # Note: transformed_line is the step's main math_latex; sub_steps_latex continues from it without duplicating it
+            trig_identity = (
+                r"\cot x = \frac{\cos x}{\sin x}"
+                if expr.has(sp.cot) and not expr.has(sp.tan)
+                else r"\tan x = \frac{\sin x}{\cos x}"
+            )
             steps.append(
                 _make_step(
                     exam_segments=seg_line(
                         "បំប្លែង ",
-                        math_seg(r"\tan x = \frac{\sin x}{\cos x}"),
+                        math_seg(trig_identity),
                         " ដាក់ជាកត្តា និងប្រើលីមីតគ្រឹះ៖",
                     ),
                     latex=transformed_line,
                     explanation_segments=seg_line(
                         "បំប្លែង ",
-                        math_seg(r"\tan x = \frac{\sin x}{\cos x}"),
+                        math_seg(trig_identity),
                         " ដើម្បីឱ្យចេញជាទម្រង់ ",
                         math_seg(r"\frac{0}{0}"),
                         " ដាក់ភាគយកជាកត្តា រួចប្តូរអថេរ និងប្រើរូបមន្ត ",
@@ -507,7 +529,7 @@ def solve_limit(
                     ],
                     rubric_segments=seg_line(
                         "ត្រូវបង្ហាញការបំប្លែង ",
-                        math_seg(r"\tan x = \frac{\sin x}{\cos x}"),
+                        math_seg(trig_identity),
                         " និងការដាក់ជាកត្តាឱ្យបានច្បាស់លាស់។",
                     ),
                 )
@@ -783,12 +805,7 @@ def solve_limit(
                 explanation_segments=seg_line(
                     "អនុគមន៍កំណត់ត្រង់ ",
                     math_seg(f"{var_name} = {pt_latex}"),
-                    " ដូច្នេះយើងអាចជំនួសតម្លៃដោយផ្ទាល់ដើម្បីគណនាលីមីត។",
-                ),
-                rubric_segments=seg_line(
-                    "នៅពេលជំនួសតម្លៃលេខចូលរួច ត្រូវលុបនិមិត្តសញ្ញា ",
-                    math_seg(r"\lim"),
-                    " ចេញ។",
+                    " ដូច្នេះអាចជំនួសតម្លៃដោយផ្ទាល់បាន។",
                 ),
             )
         )
@@ -796,17 +813,24 @@ def solve_limit(
     _assert_matches_sympy(true_val, expr, var, point, sympy_dir)
 
     final_val_latex = _format_limit_value(true_val)
+    conc_segs = seg_line(
+        "ដូចនេះ ",
+        math_seg(f"{norm_latex} = {final_val_latex}"),
+        " ។",
+    )
+
     return enrich_solution_segments(
         {
             "problem_type": "limit",
             "method": method,
             "input_latex": raw_latex,
+            "understood_latex": verified.understood_latex,
             "normalized_latex": norm_latex,
             "opening_km": "គណនាលីមីតខាងក្រោម៖",
             "opening_segments": seg_line("គណនាលីមីតខាងក្រោម៖"),
             "steps": steps,
-            "conclusion_km": "ដូច្នេះ តម្លៃលីមីតគឺ៖",
-            "conclusion_segments": seg_line("ដូច្នេះ តម្លៃលីមីតគឺ៖"),
-            "final_answer_latex": f"{norm_latex} = {final_val_latex}",
+            "conclusion_km": segments_to_plain_text(conc_segs),
+            "conclusion_segments": conc_segs,
+            "final_answer_latex": final_val_latex,
         }
-    )
+    

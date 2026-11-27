@@ -233,6 +233,7 @@ def _parse_route_a(raw_latex: str) -> sp.Expr:
     expr = parse_latex(s)
     return expr.subs(sp.Symbol("pi"), sp.pi)
 
+
 # ---------------------------------------------------------------------------
 # Route B: Independent custom LaTeX -> SymPy expression parser
 # ---------------------------------------------------------------------------
@@ -445,7 +446,11 @@ def verify_and_parse(
     except Exception as exc:
         err_b = exc
 
-    understood = sp.latex(expr_a) if expr_a is not None else (sp.latex(expr_b) if expr_b is not None else "")
+    understood = (
+        sp.latex(expr_a)
+        if expr_a is not None
+        else (sp.latex(expr_b) if expr_b is not None else "")
+    )
 
     if expr_a is None or expr_b is None:
         raise ParseVerificationError(
@@ -497,9 +502,9 @@ def verify_and_parse(
 
 
 def parse_verified_limit(raw_latex: str) -> Tuple[sp.Symbol, sp.Expr, str, VerifiedParseResult]:
-    """Extract \lim_{var \to point} body without truncating trailing factors, and verify both point and body."""
+    r"""Extract \lim_{var \to point} body without truncating trailing factors, and verify both point and body."""
     s = _normalize_unicode_and_mathlive(raw_latex)
-    m = re.match(r"^\\lim\s*_", s)
+    m = re.search(r"\\lim\s*(?:\\limits\s*)?_", s)
     if not m:
         raise ParseVerificationError("Not a valid \\lim expression", raw_latex=raw_latex)
 
@@ -522,7 +527,14 @@ def parse_verified_limit(raw_latex: str) -> Tuple[sp.Symbol, sp.Expr, str, Verif
         direction = "-"
         point_raw = re.sub(r"\^\{\-\}|\^\-$", "", point_raw).strip()
 
-    point_res = verify_and_parse(point_raw, is_limit_context=True)
+    point_compact = point_raw.replace(" ", "").strip("{}")
+    if point_compact in (r"\infty", r"+\infty", "oo", "+oo"):
+        point_expr: sp.Expr = sp.oo
+    elif point_compact in (r"-\infty", "-oo"):
+        point_expr = -sp.oo
+    else:
+        point_expr = verify_and_parse(point_raw, is_limit_context=True).expr
+
     body_res = verify_and_parse(body_latex, is_limit_context=True)
     var = sp.Symbol(var_name)
-    return var, point_res.expr, direction, body_res
+    return var, point_expr, direction, body_res
