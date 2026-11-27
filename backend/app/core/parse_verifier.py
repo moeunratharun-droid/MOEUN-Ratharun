@@ -228,8 +228,10 @@ def _parse_route_a(raw_latex: str) -> sp.Expr:
     # Ensure bare function names like tan(x) have a backslash for parse_latex
     fn_alt = "|".join(sorted(KNOWN_FUNCTIONS, key=len, reverse=True))
     s = re.sub(rf"(?<!\\)\b({fn_alt})(?=\s*[\(\s])", r"\\\1", s)
-    return parse_latex(s)
-
+    # Prevent parse_latex from treating x(x+1) as an undefined function f(x)
+    s = re.sub(r"(?<![a-zA-Z\\])([a-zA-Z])\s*\(", r"\1*(", s)
+    expr = parse_latex(s)
+    return expr.subs(sp.Symbol("pi"), sp.pi)
 
 # ---------------------------------------------------------------------------
 # Route B: Independent custom LaTeX -> SymPy expression parser
