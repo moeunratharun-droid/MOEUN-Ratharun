@@ -1,0 +1,14 @@
+{
+  "calculator": {
+    "title": "ម៉ាស៊ីនគិតលេខ",
+    "close": "បិទ",
+    "placeholder": "វាយបញ្ចូលលំហាត់គណិតវិទ្យា...",
+    "historyTitle": "ប្រវត្តិលំហាត់",
+    "historyEmpty": "មិនទាន់មានប្រវត្តិលំហាត់ទេ",
+    "historyClear": "លុបប្រវត្តិ",
+    "khmerDigitsLabel": "លេខខ្មែរ",
+    "switchToText": "ប្តូរទៅក្តារចុចអក្សរ",
+    "switchToMath": "ប្តូរទៅក្តារចុចគណិតវិទ្យា",
+    "pageLabel": "ទំព័រ"
+  }
+}
