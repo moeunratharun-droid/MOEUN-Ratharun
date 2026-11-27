@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 import re
 from typing import Any
@@ -831,6 +831,6 @@ def solve_limit(
             "steps": steps,
             "conclusion_km": segments_to_plain_text(conc_segs),
             "conclusion_segments": conc_segs,
-            "final_answer_latex": final_val_latex,
+            "final_answer_latex": f"{norm_latex} = {final_val_latex}",
         }
     )
